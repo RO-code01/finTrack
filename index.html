@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Personal Finance Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dayjs@1/dayjs.min.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css" rel="stylesheet">
+    <style>
+        /* Custom scrollbar for better aesthetics */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #888;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #555;
+        }
+        .dark ::-webkit-scrollbar-track {
+            background: #2d3748;
+        }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #4a5568;
+        }
+        .dark ::-webkit-scrollbar-thumb:hover {
+            background: #718096;
+        }
+
+        /* Animations */
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes slideInUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.5s ease-out forwards; }
+        .slide-in-up { animation: slideInUp 0.5s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards; }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            padding: 1rem 1.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            z-index: 1000;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        .toast.success { background-color: #28a745; }
+        .toast.error { background-color: #dc3545; }
+
+        /* Highlight for large transactions */
+        .large-transaction {
+            background-color: rgba(255, 235, 59, 0.1);
+        }
+        .dark .large-transaction {
+            background-color: rgba(251, 211, 141, 0.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100 font-sans antialiased transition-colors duration-300">
+    <div id="app" class="flex flex-col md:flex-row min-h-screen">
+        
+        <!-- Sidebar Navigation -->
+        <nav class="bg-white dark:bg-gray-800 shadow-lg md:w-64 p-4 flex md:flex-col justify-between items-center md:items-start shrink-0">
+            <div>
+                <h1 class="text-2xl font-bold text-indigo-600 dark:text-indigo-400">FinanceApp</h1>
+                <div class="flex md:flex-col md:mt-8 space-x-4 md:space-x-0 md:space-y-2">
+                    <a href="#" class="nav-link active" data-page="dashboard"><i class="fas fa-home mr-2"></i><span class="hidden md:inline">Dashboard</span></a>
+                    <a href="#" class="nav-link" data-page="transactions"><i class="fas fa-exchange-alt mr-2"></i><span class="hidden md:inline">Transactions</span></a>
+                    <a href="#" class="nav-link" data-page="recurring"><i class="fas fa-redo-alt mr-2"></i><span class="hidden md:inline">Recurring</span></a>
+                    <a href="#" class="nav-link" data-page="analytics"><i class="fas fa-chart-pie mr-2"></i><span class="hidden md:inline">Analytics</span></a>
+                </div>
+            </div>
+            <div class="flex items-center">
+                <button id="theme-toggle" class="p-2 rounded-full text-gray-500 hover:bg-gray-200 dark:hover:bg-gray-700">
+                    <i class="fas fa-moon"></i>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">
+            <!-- Dynamic Content Area -->
+            <div id="page-content"></div>
+        </main>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-container"></div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast"></div>
+
+
+    <!-- TEMPLATES -->
+    <template id="dashboard-template">
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 fade-in">
+            <!-- Summary Cards -->
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-gray-500 dark:text-gray-400 text-sm font-medium">Current Balance</h3>
+                <p id="current-balance" class="text-3xl font-bold mt-2">$0.00</p>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-gray-500 dark:text-gray-400 text-sm font-medium">Total Income</h3>
+                <p id="total-income" class="text-3xl font-bold mt-2 text-green-500">$0.00</p>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-gray-500 dark:text-gray-400 text-sm font-medium">Total Expenses</h3>
+                <p id="total-expenses" class="text-3xl font-bold mt-2 text-red-500">$0.00</p>
+            </div>
+             <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md flex flex-col justify-center items-center">
+                 <button id="add-transaction-btn-dash" class="bg-indigo-600 text-white px-6 py-3 rounded-lg font-semibold hover:bg-indigo-700 transition-colors w-full"><i class="fas fa-plus mr-2"></i>Add Transaction</button>
+             </div>
+        </div>
+
+        <div class="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="lg:col-span-2 bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-lg font-semibold mb-4">Monthly Summary</h3>
+                <canvas id="monthly-summary-chart"></canvas>
+            </div>
+            <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-lg font-semibold mb-4">Expense Categories</h3>
+                <canvas id="expense-pie-chart"></canvas>
+            </div>
+        </div>
+        
+        <div class="mt-8">
+             <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold">Sticky Notes</h3>
+                <button id="add-note-btn" class="bg-green-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors text-sm"><i class="fas fa-plus mr-1"></i> Add Note</button>
+            </div>
+            <div id="sticky-notes-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+            </div>
+        </div>
+    </template>
+
+    <template id="transactions-template">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md fade-in">
+            <div class="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
+                <h2 class="text-2xl font-bold">Transactions</h2>
+                <button id="add-transaction-btn" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 transition-colors w-full md:w-auto"><i class="fas fa-plus mr-2"></i>Add Transaction</button>
+            </div>
+
+            <!-- Filters and Search -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <input type="month" id="filter-date" class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2">
+                <select id="filter-type" class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2">
+                    <option value="">All Types</option>
+                    <option value="credit">Income</option>
+                    <option value="debit">Expense</option>
+                </select>
+                <select id="filter-category" class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2">
+                    <option value="">All Categories</option>
+                </select>
+                <input type="text" id="search-transactions" placeholder="Search by note or category..." class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2">
+            </div>
+
+            <!-- Transactions Table -->
+            <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                    <thead>
+                        <tr class="border-b dark:border-gray-700">
+                            <th class="p-3">Date</th>
+                            <th class="p-3">Type</th>
+                            <th class="p-3">Category</th>
+                            <th class="p-3">Amount</th>
+                            <th class="p-3 hidden md:table-cell">Notes</th>
+                            <th class="p-3 text-right">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="transactions-table-body">
+                    </tbody>
+                </table>
+                 <p id="no-transactions-msg" class="text-center py-8 text-gray-500 hidden">No transactions found.</p>
+            </div>
+            <div class="mt-6 flex justify-end">
+                <button id="export-csv-btn" class="bg-gray-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-gray-700 transition-colors text-sm"><i class="fas fa-file-csv mr-2"></i>Export as CSV</button>
+            </div>
+        </div>
+    </template>
+
+    <template id="recurring-template">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md fade-in">
+            <div class="flex justify-between items-center mb-6">
+                <h2 class="text-2xl font-bold">Recurring Transactions</h2>
+                <button id="add-recurring-btn" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 transition-colors"><i class="fas fa-plus mr-2"></i>Add Recurring</button>
+            </div>
+            <div id="recurring-list" class="space-y-4">
+            </div>
+             <p id="no-recurring-msg" class="text-center py-8 text-gray-500 hidden">No recurring transactions set up.</p>
+        </div>
+    </template>
+
+    <template id="analytics-template">
+        <div class="fade-in">
+             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                    <h3 class="text-lg font-semibold mb-4">Monthly Spending by Category</h3>
+                    <div class="mb-4">
+                         <input type="month" id="analytics-month" class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2">
+                    </div>
+                    <canvas id="spending-by-category-chart"></canvas>
+                </div>
+                <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-semibold">Savings Goals</h3>
+                        <button id="add-goal-btn" class="bg-green-500 text-white px-4 py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors text-sm"><i class="fas fa-plus mr-1"></i> Add Goal</button>
+                    </div>
+                    <div id="savings-goals-container" class="space-y-4 max-h-96 overflow-y-auto">
+                    </div>
+                    <p id="no-goals-msg" class="text-center py-8 text-gray-500 hidden">No savings goals set.</p>
+                </div>
+            </div>
+             <div class="mt-8 bg-white dark:bg-gray-800 p-6 rounded-lg shadow-md">
+                <h3 class="text-lg font-semibold mb-4">Overspending Alerts</h3>
+                <div class="flex items-center space-x-4">
+                    <label for="overspending-threshold" class="font-medium">Monthly Spending Limit:</label>
+                    <input type="number" id="overspending-threshold" placeholder="e.g., 2000" class="bg-gray-100 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg p-2 w-40">
+                    <button id="set-threshold-btn" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700 transition-colors">Set Limit</button>
+                </div>
+                <div id="overspending-alert" class="mt-4 p-4 rounded-lg hidden"></div>
+            </div>
+        </div>
+    </template>
+    
+    <template id="modal-template">
+        <div class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+            <div class="bg-white dark:bg-gray-800 rounded-lg shadow-2xl w-full max-w-md slide-in-up">
+                <div class="p-6 border-b dark:border-gray-700 flex justify-between items-center">
+                    <h3 id="modal-title" class="text-xl font-bold">Modal Title</h3>
+                    <button class="modal-close-btn text-gray-500 hover:text-gray-800 dark:hover:text-gray-200">
+                        <i class="fas fa-times fa-lg"></i>
+                    </button>
+                </div>
+                <div id="modal-body" class="p-6">
+                </div>
+            </div>
+        </div>
+    </template>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            // --- STATE MANAGEMENT ---
+            const AppState = {
+                currentPage: 'dashboard',
+                transactions: [],
+                recurring: [],
+                notes: [],
+                goals: [],
+                settings: {
+                    theme: 'light',
+                    largeTransactionThreshold: 1000,
+                    spendingLimit: null,
+                },
+                
+                saveData() {
+                    const dataToSave = {
+                        transactions: this.transactions,
+                        recurring: this.recurring,
+                        notes: this.notes,
+                        goals: this.goals,
+                        settings: this.settings,
+                    };
+                    localStorage.setItem('financeTrackerData', JSON.stringify(dataToSave));
+                },
+
+                loadData() {
+                    const data = JSON.parse(localStorage.getItem('financeTrackerData'));
+                    if (data) {
+                        this.transactions = data.transactions || [];
+                        this.recurring = data.recurring || [];
+                        this.notes = data.notes || [];
+                        this.goals = data.goals || [];
+                        this.settings = { ...this.settings, ...(data.settings || {}) };
+                    }
+                    this.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+                }
+            };
+
+            // --- DOM ELEMENTS ---
+            const pageContent = document.getElementById('page-content');
+            const modalContainer = document.getElementById('modal-container');
+            const themeToggle = document.getElementById('theme-toggle');
+            const navLinks = document.querySelectorAll('.nav-link');
+
+            // --- INITIALIZATION ---
+            function init() {
+                AppState.loadData();
+                applyTheme(AppState.settings.theme);
+                processRecurringTransactions();
+                navigateTo('dashboard');
+
+                // Add event listeners
+                navLinks.forEach(link => {
+                    link.addEventListener('click', (e) => {
+                        e.preventDefault();
+                        navigateTo(e.currentTarget.dataset.page);
+                    });
+                });
+                themeToggle.addEventListener('click', toggleTheme);
+            }
+
+            // --- NAVIGATION ---
+            function navigateTo(page) {
+                if (AppState.currentPage === page && page !== 'dashboard') return;
+
+                AppState.currentPage = page;
+                navLinks.forEach(link => {
+                    link.classList.toggle('active', link.dataset.page === page);
+                    if (link.dataset.page === page) {
+                        link.classList.add('text-indigo-600', 'dark:text-indigo-400', 'bg-indigo-50', 'dark:bg-gray-700', 'rounded-lg');
+                    } else {
+                        link.classList.remove('text-indigo-600', 'dark:text-indigo-400', 'bg-indigo-50', 'dark:bg-gray-700', 'rounded-lg');
+                    }
+                });
+
+                pageContent.innerHTML = '';
+                const template = document.getElementById(`${page}-template`);
+                if (template) {
+                    pageContent.appendChild(template.content.cloneNode(true));
+                    switch (page) {
+                        case 'dashboard': renderDashboard(); break;
+                        case 'transactions': renderTransactions(); break;
+                        case 'recurring': renderRecurring(); break;
+                        case 'analytics': renderAnalytics(); break;
+                    }
+                }
+            }
+            
+            // --- THEME ---
+            function applyTheme(theme) {
+                AppState.settings.theme = theme;
+                if (theme === 'dark') {
+                    document.documentElement.classList.add('dark');
+                    themeToggle.innerHTML = '<i class="fas fa-sun"></i>';
+                } else {
+                    document.documentElement.classList.remove('dark');
+                    themeToggle.innerHTML = '<i class="fas fa-moon"></i>';
+                }
+            }
+
+            function toggleTheme() {
+                const newTheme = AppState.settings.theme === 'light' ? 'dark' : 'light';
+                applyTheme(newTheme);
+                AppState.saveData();
+                navigateTo(AppState.currentPage);
+            }
+
+            // --- UTILITIES ---
+            const formatCurrency = (amount) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+            
+            const showToast = (message, type = 'success') => {
+                const toast = document.getElementById('toast');
+                toast.textContent = message;
+                toast.className = `toast show ${type}`;
+                setTimeout(() => toast.classList.remove('show'), 3000);
+            };
+            
+            const getCategories = (type = null) => {
+                const categories = new Set(AppState.transactions
+                    .filter(t => !type || t.type === type)
+                    .map(t => t.category));
+                
+                const defaultCategories = {
+                    debit: ['Food', 'Transport', 'Bills', 'Entertainment', 'Shopping', 'Health'],
+                    credit: ['Salary', 'Freelance', 'Investment', 'Gift']
+                };
+
+                (type ? defaultCategories[type] : [...defaultCategories.debit, ...defaultCategories.credit]).forEach(c => categories.add(c));
+                return [...categories].sort();
+            };
+            
+            // --- MODAL ---
+            function openModal(title, content) {
+                const modalTemplate = document.getElementById('modal-template').content.cloneNode(true);
+                modalContainer.innerHTML = '';
+                modalContainer.appendChild(modalTemplate);
+
+                modalContainer.querySelector('#modal-title').textContent = title;
+                modalContainer.querySelector('#modal-body').appendChild(content);
+
+                modalContainer.querySelector('.modal-close-btn').addEventListener('click', closeModal);
+                modalContainer.addEventListener('click', e => e.target === modalContainer.firstElementChild && closeModal());
+            }
+
+            function closeModal() {
+                modalContainer.innerHTML = '';
+            }
+
+            // --- DASHBOARD ---
+            function renderDashboard() {
+                const income = AppState.transactions.filter(t => t.type === 'credit').reduce((sum, t) => sum + t.amount, 0);
+                const expenses = AppState.transactions.filter(t => t.type === 'debit').reduce((sum, t) => sum + t.amount, 0);
+                
+                document.getElementById('current-balance').textContent = formatCurrency(income - expenses);
+                document.getElementById('total-income').textContent = formatCurrency(income);
+                document.getElementById('total-expenses').textContent = formatCurrency(expenses);
+
+                renderMonthlySummaryChart();
+                renderExpensePieChart();
+                renderStickyNotes();
+
+                document.getElementById('add-transaction-btn-dash').addEventListener('click', () => showTransactionModal());
+                document.getElementById('add-note-btn').addEventListener('click', () => showNoteModal());
+            }
+            
+            let monthlyChartInstance, pieChartInstance;
+
+            function renderMonthlySummaryChart() {
+                const ctx = document.getElementById('monthly-summary-chart').getContext('2d');
+                if (monthlyChartInstance) monthlyChartInstance.destroy();
+                
+                const labels = [];
+                const months = {};
+                const monthKeys = [];
+                
+                const sixMonthsAgo = dayjs().subtract(5, 'month').startOf('month');
+
+                for (let i = 0; i < 6; i++) {
+                    const monthDate = sixMonthsAgo.add(i, 'month');
+                    const monthKey = monthDate.format('YYYY-MM');
+                    
+                    monthKeys.push(monthKey);
+                    labels.push(monthDate.format('MMM YY'));
+                    months[monthKey] = { income: 0, expense: 0 };
+                }
+                
+                AppState.transactions.forEach(t => {
+                    const monthKey = dayjs(t.date).format('YYYY-MM');
+                    if (months[monthKey]) {
+                        if (t.type === 'credit') months[monthKey].income += t.amount;
+                        else months[monthKey].expense += t.amount;
+                    }
+                });
+                
+                const incomeData = monthKeys.map(key => months[key].income);
+                const expenseData = monthKeys.map(key => months[key].expense);
+                
+                const isDarkMode = AppState.settings.theme === 'dark';
+                
+                monthlyChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels,
+                        datasets: [
+                            { label: 'Income', data: incomeData, backgroundColor: 'rgba(75, 192, 192, 0.6)' },
+                            { label: 'Expenses', data: expenseData, backgroundColor: 'rgba(255, 99, 132, 0.6)' }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            y: { beginAtZero: true, ticks: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } },
+                            x: { ticks: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } }
+                        },
+                        plugins: { legend: { labels: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } } }
+                    }
+                });
+            }
+        
+            function renderExpensePieChart() {
+                const ctx = document.getElementById('expense-pie-chart').getContext('2d');
+                if(pieChartInstance) pieChartInstance.destroy();
+                
+                const expenseByCategory = AppState.transactions
+                    .filter(t => t.type === 'debit')
+                    .reduce((acc, t) => {
+                        acc[t.category] = (acc[t.category] || 0) + t.amount;
+                        return acc;
+                    }, {});
+
+                const labels = Object.keys(expenseByCategory);
+                const data = Object.values(expenseByCategory);
+                const isDarkMode = AppState.settings.theme === 'dark';
+
+                pieChartInstance = new Chart(ctx, {
+                    type: 'pie',
+                    data: {
+                        labels,
+                        datasets: [{
+                            data,
+                            backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40']
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        plugins: { legend: { position: 'top', labels: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } } }
+                    }
+                });
+            }
+
+            // --- Sticky Notes ---
+            function renderStickyNotes() {
+                const container = document.getElementById('sticky-notes-container');
+                container.innerHTML = AppState.notes.length === 0 
+                    ? `<p class="text-gray-500 col-span-full text-center">No sticky notes yet. Add one!</p>` 
+                    : AppState.notes.map(note => `
+                        <div class="bg-yellow-200 dark:bg-yellow-700 p-4 rounded-lg shadow-md relative group">
+                            <p class="text-gray-800 dark:text-yellow-100 whitespace-pre-wrap">${note.text}</p>
+                            <div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                <button data-id="${note.id}" class="edit-note-btn text-blue-500 hover:text-blue-700 mr-2"><i class="fas fa-pencil-alt"></i></button>
+                                <button data-id="${note.id}" class="delete-note-btn text-red-500 hover:text-red-700"><i class="fas fa-trash-alt"></i></button>
+                            </div>
+                        </div>`).join('');
+                
+                container.querySelectorAll('.edit-note-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const note = AppState.notes.find(n => n.id === e.currentTarget.dataset.id);
+                    showNoteModal(note);
+                }));
+
+                container.querySelectorAll('.delete-note-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const id = e.currentTarget.dataset.id;
+                    AppState.notes = AppState.notes.filter(n => n.id !== id);
+                    AppState.saveData();
+                    renderStickyNotes();
+                    showToast('Note deleted!', 'error');
+                }));
+            }
+            
+            function showNoteModal(note = null) {
+                const isEditing = !!note;
+                const content = document.createElement('form');
+                content.id = 'note-form';
+                content.innerHTML = `
+                    <textarea id="note-text" class="w-full h-32 p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" placeholder="Your note...">${isEditing ? note.text : ''}</textarea>
+                    <div class="mt-4 flex justify-end">
+                        <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold hover:bg-indigo-700">${isEditing ? 'Save Changes' : 'Add Note'}</button>
+                    </div>`;
+                
+                content.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const text = document.getElementById('note-text').value.trim();
+                    if (text) {
+                        if (isEditing) {
+                            note.text = text;
+                        } else {
+                            AppState.notes.push({ id: `note-${Date.now()}`, text });
+                        }
+                        AppState.saveData();
+                        closeModal();
+                        renderStickyNotes();
+                        showToast(isEditing ? 'Note updated!' : 'Note added!');
+                    }
+                });
+                
+                openModal(isEditing ? 'Edit Note' : 'Add a Sticky Note', content);
+                document.getElementById('note-text').focus();
+            }
+
+            // --- TRANSACTIONS ---
+            function renderTransactions() {
+                const tbody = document.getElementById('transactions-table-body');
+                const noTransactionsMsg = document.getElementById('no-transactions-msg');
+                const filters = getTransactionFilters();
+                
+                const filteredTransactions = AppState.transactions.filter(t => {
+                    const dateMatch = !filters.month || dayjs(t.date).format('YYYY-MM') === filters.month;
+                    const typeMatch = !filters.type || t.type === filters.type;
+                    const categoryMatch = !filters.category || t.category === filters.category;
+                    const searchMatch = !filters.search || 
+                        (t.notes && t.notes.toLowerCase().includes(filters.search)) || 
+                        (t.category && t.category.toLowerCase().includes(filters.search));
+                    return dateMatch && typeMatch && categoryMatch && searchMatch;
+                });
+                
+                noTransactionsMsg.classList.toggle('hidden', filteredTransactions.length > 0);
+                tbody.innerHTML = filteredTransactions.map(t => `
+                    <tr class="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/50 ${t.amount >= AppState.settings.largeTransactionThreshold && t.type === 'debit' ? 'large-transaction' : ''}">
+                        <td class="p-3">${dayjs(t.date).format('YYYY-MM-DD')}</td>
+                        <td class="p-3"><span class="px-2 py-1 rounded-full text-xs font-semibold ${t.type === 'credit' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'}">${t.type === 'credit' ? 'Income' : 'Expense'}</span></td>
+                        <td class="p-3">${t.category}</td>
+                        <td class="p-3 font-medium ${t.type === 'credit' ? 'text-green-500' : 'text-red-500'}">${formatCurrency(t.amount)}</td>
+                        <td class="p-3 text-gray-500 hidden md:table-cell truncate max-w-xs">${t.notes || '-'}</td>
+                        <td class="p-3 text-right">
+                            <button data-id="${t.id}" class="edit-transaction-btn text-blue-500 hover:text-blue-700 mr-2"><i class="fas fa-pencil-alt"></i></button>
+                            <button data-id="${t.id}" class="delete-transaction-btn text-red-500 hover:text-red-700"><i class="fas fa-trash-alt"></i></button>
+                        </td>
+                    </tr>`).join('');
+
+                const categoryFilter = document.getElementById('filter-category');
+                categoryFilter.innerHTML = '<option value="">All Categories</option>' + getCategories().map(c => `<option value="${c}">${c}</option>`).join('');
+                
+                document.getElementById('add-transaction-btn').addEventListener('click', () => showTransactionModal());
+                tbody.querySelectorAll('.edit-transaction-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const transaction = AppState.transactions.find(t => t.id === e.currentTarget.dataset.id);
+                    showTransactionModal(transaction);
+                }));
+                tbody.querySelectorAll('.delete-transaction-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const id = e.currentTarget.dataset.id;
+                    AppState.transactions = AppState.transactions.filter(t => t.id !== id);
+                    AppState.saveData();
+                    renderTransactions();
+                    showToast('Transaction deleted!', 'error');
+                }));
+
+                ['filter-date', 'filter-type', 'filter-category', 'search-transactions'].forEach(id => {
+                    const el = document.getElementById(id);
+                    el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', renderTransactions);
+                });
+                document.getElementById('export-csv-btn').addEventListener('click', exportCSV);
+            }
+
+            const getTransactionFilters = () => ({
+                month: document.getElementById('filter-date').value,
+                type: document.getElementById('filter-type').value,
+                category: document.getElementById('filter-category').value,
+                search: document.getElementById('search-transactions').value.toLowerCase()
+            });
+
+            function showTransactionModal(transaction = null) {
+                const isEditing = !!transaction;
+                const content = document.createElement('form');
+                content.id = 'transaction-form';
+                content.className = 'space-y-4';
+                const type = isEditing ? transaction.type : 'debit';
+                
+                content.innerHTML = `
+                    <div><label class="block text-sm font-medium mb-1">Type</label><select id="transaction-type" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" required><option value="debit" ${type === 'debit' ? 'selected' : ''}>Expense</option><option value="credit" ${type === 'credit' ? 'selected' : ''}>Income</option></select></div>
+                    <div><label class="block text-sm font-medium mb-1">Amount</label><input type="number" id="transaction-amount" step="0.01" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" placeholder="0.00" value="${isEditing ? transaction.amount : ''}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Category</label><input list="category-list" id="transaction-category" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" placeholder="e.g., Food, Salary" value="${isEditing ? transaction.category : ''}" required><datalist id="category-list"></datalist></div>
+                    <div><label class="block text-sm font-medium mb-1">Date</label><input type="date" id="transaction-date" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? transaction.date : new Date().toISOString().split('T')[0]}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Notes (Optional)</label><textarea id="transaction-notes" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" rows="3">${isEditing ? transaction.notes : ''}</textarea></div>
+                    <div class="mt-6 flex justify-end"><button type="submit" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-indigo-700">${isEditing ? 'Save Changes' : 'Add Transaction'}</button></div>`;
+                
+                const categoryDatalist = content.querySelector('#category-list');
+                const transactionTypeSelect = content.querySelector('#transaction-type');
+                const updateCategoryDatalist = () => {
+                    categoryDatalist.innerHTML = getCategories(transactionTypeSelect.value).map(c => `<option value="${c}"></option>`).join('');
+                };
+                updateCategoryDatalist();
+                transactionTypeSelect.addEventListener('change', updateCategoryDatalist);
+
+                content.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const newTransaction = {
+                        id: isEditing ? transaction.id : `txn-${Date.now()}`,
+                        type: document.getElementById('transaction-type').value,
+                        amount: parseFloat(document.getElementById('transaction-amount').value),
+                        category: document.getElementById('transaction-category').value.trim(),
+                        date: document.getElementById('transaction-date').value,
+                        notes: document.getElementById('transaction-notes').value.trim(),
+                    };
+                    
+                    if (isEditing) {
+                        const index = AppState.transactions.findIndex(t => t.id === transaction.id);
+                        AppState.transactions[index] = newTransaction;
+                    } else {
+                        AppState.transactions.push(newTransaction);
+                    }
+                    AppState.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+                    AppState.saveData();
+                    closeModal();
+                    navigateTo(AppState.currentPage);
+                    showToast(isEditing ? 'Transaction updated!' : 'Transaction added!');
+                });
+                
+                openModal(isEditing ? 'Edit Transaction' : 'Add Transaction', content);
+            }
+
+            function exportCSV() {
+                const headers = ['ID', 'Date', 'Type', 'Category', 'Amount', 'Notes'];
+                const rows = AppState.transactions.map(t => [t.id, t.date, t.type, t.category, t.amount, `"${(t.notes || '').replace(/"/g, '""')}"`]);
+                const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map(e => e.join(","))].join("\n");
+                const link = document.createElement("a");
+                link.setAttribute("href", encodeURI(csvContent));
+                link.setAttribute("download", `transactions_${new Date().toISOString().split('T')[0]}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+            }
+
+            // --- RECURRING ---
+            function renderRecurring() {
+                const container = document.getElementById('recurring-list');
+                const noMsg = document.getElementById('no-recurring-msg');
+                noMsg.classList.toggle('hidden', AppState.recurring.length > 0);
+
+                container.innerHTML = AppState.recurring.map(r => {
+                    const nextDueDate = r.lastAdded ? dayjs(r.lastAdded).add(1, r.frequency.slice(0, -1)).format('YYYY-MM-DD') : dayjs(r.startDate).format('YYYY-MM-DD');
+                    return `
+                    <div class="bg-gray-50 dark:bg-gray-700/50 p-4 rounded-lg flex justify-between items-center">
+                        <div>
+                            <p class="font-bold text-lg">${r.category} (${r.notes})</p>
+                            <p class="text-sm text-gray-500 dark:text-gray-400">${formatCurrency(r.amount)} every ${r.frequency.slice(0, -1)} starting ${r.startDate}. Next due: ${nextDueDate}</p>
+                        </div>
+                        <div>
+                            <button data-id="${r.id}" class="edit-recurring-btn text-blue-500 hover:text-blue-700 mr-2"><i class="fas fa-pencil-alt"></i></button>
+                            <button data-id="${r.id}" class="delete-recurring-btn text-red-500 hover:text-red-700"><i class="fas fa-trash-alt"></i></button>
+                        </div>
+                    </div>`;
+                }).join('');
+                
+                document.getElementById('add-recurring-btn').addEventListener('click', () => showRecurringModal());
+                container.querySelectorAll('.edit-recurring-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const item = AppState.recurring.find(r => r.id === e.currentTarget.dataset.id);
+                    showRecurringModal(item);
+                }));
+                container.querySelectorAll('.delete-recurring-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const id = e.currentTarget.dataset.id;
+                    AppState.recurring = AppState.recurring.filter(r => r.id !== id);
+                    AppState.saveData();
+                    renderRecurring();
+                    showToast('Recurring transaction deleted!', 'error');
+                }));
+            }
+            
+            function processRecurringTransactions() {
+                const today = dayjs();
+                let addedCount = 0;
+                AppState.recurring.forEach(item => {
+                    let nextDueDate = item.lastAdded ? dayjs(item.lastAdded).add(1, item.frequency.slice(0, -1)) : dayjs(item.startDate);
+                    while(nextDueDate.isBefore(today) || nextDueDate.isSame(today, 'day')) {
+                        AppState.transactions.push({
+                            id: `txn-${Date.now()}-${Math.random()}`, type: item.type, amount: item.amount, category: item.category, date: nextDueDate.format('YYYY-MM-DD'), notes: `Recurring: ${item.notes}`
+                        });
+                        item.lastAdded = nextDueDate.format('YYYY-MM-DD');
+                        addedCount++;
+                        nextDueDate = nextDueDate.add(1, item.frequency.slice(0, -1));
+                    }
+                });
+                if (addedCount > 0) {
+                    AppState.transactions.sort((a, b) => new Date(b.date) - new Date(a.date));
+                    AppState.saveData();
+                    showToast(`${addedCount} recurring transaction(s) were added.`);
+                }
+            }
+
+            function showRecurringModal(item = null) {
+                const isEditing = !!item;
+                const content = document.createElement('form');
+                content.className = 'space-y-4';
+                const type = isEditing ? item.type : 'debit';
+
+                content.innerHTML = `
+                    <div><label class="block text-sm font-medium mb-1">Type</label><select id="recurring-type" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600"><option value="debit" ${type === 'debit' ? 'selected' : ''}>Expense</option><option value="credit" ${type === 'credit' ? 'selected' : ''}>Income</option></select></div>
+                    <div><label class="block text-sm font-medium mb-1">Amount</label><input type="number" id="recurring-amount" step="0.01" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? item.amount : ''}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Category</label><input list="recurring-category-list" id="recurring-category" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" placeholder="e.g., Rent, Salary" value="${isEditing ? item.category : ''}" required><datalist id="recurring-category-list"></datalist></div>
+                    <div><label class="block text-sm font-medium mb-1">Description</label><input type="text" id="recurring-notes" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" placeholder="e.g., Netflix Subscription" value="${isEditing ? item.notes : ''}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Frequency</label><select id="recurring-frequency" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600"><option value="days">Daily</option><option value="weeks">Weekly</option><option value="months" selected>Monthly</option><option value="years">Yearly</option></select></div>
+                    <div><label class="block text-sm font-medium mb-1">Start Date</label><input type="date" id="recurring-start-date" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? item.startDate : new Date().toISOString().split('T')[0]}" required></div>
+                    <div class="mt-6 flex justify-end"><button type="submit" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-indigo-700">${isEditing ? 'Save Changes' : 'Add Recurring'}</button></div>`;
+                
+                const categoryDatalist = content.querySelector('#recurring-category-list');
+                const recurringTypeSelect = content.querySelector('#recurring-type');
+                const updateCategoryDatalist = () => { categoryDatalist.innerHTML = getCategories(recurringTypeSelect.value).map(c => `<option value="${c}"></option>`).join(''); };
+                updateCategoryDatalist();
+                recurringTypeSelect.addEventListener('change', updateCategoryDatalist);
+
+                if (isEditing) content.querySelector('#recurring-frequency').value = item.frequency;
+                
+                content.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const newRecurring = {
+                        id: isEditing ? item.id : `rec-${Date.now()}`,
+                        type: document.getElementById('recurring-type').value,
+                        amount: parseFloat(document.getElementById('recurring-amount').value),
+                        category: document.getElementById('recurring-category').value.trim(),
+                        notes: document.getElementById('recurring-notes').value.trim(),
+                        frequency: document.getElementById('recurring-frequency').value,
+                        startDate: document.getElementById('recurring-start-date').value,
+                        lastAdded: isEditing ? item.lastAdded : null
+                    };
+                    
+                    if (isEditing) {
+                        const index = AppState.recurring.findIndex(r => r.id === item.id);
+                        AppState.recurring[index] = newRecurring;
+                    } else {
+                        AppState.recurring.push(newRecurring);
+                    }
+                    AppState.saveData();
+                    processRecurringTransactions();
+                    closeModal();
+                    renderRecurring();
+                    showToast(isEditing ? 'Recurring transaction updated!' : 'Recurring transaction added!');
+                });
+                
+                openModal(isEditing ? 'Edit Recurring Transaction' : 'Add Recurring Transaction', content);
+            }
+
+            // --- ANALYTICS ---
+            let spendingChartInstance;
+            function renderAnalytics() {
+                document.getElementById('analytics-month').value = dayjs().format('YYYY-MM');
+                renderSpendingByCategoryChart();
+
+                document.getElementById('analytics-month').addEventListener('input', renderSpendingByCategoryChart);
+                
+                const limitInput = document.getElementById('overspending-threshold');
+                if (AppState.settings.spendingLimit) limitInput.value = AppState.settings.spendingLimit;
+                document.getElementById('set-threshold-btn').addEventListener('click', () => {
+                    const limit = parseFloat(limitInput.value);
+                    if (!isNaN(limit) && limit > 0) {
+                        AppState.settings.spendingLimit = limit;
+                        AppState.saveData();
+                        checkOverspending();
+                        showToast('Spending limit set!');
+                    } else showToast('Please enter a valid limit.', 'error');
+                });
+                checkOverspending();
+                
+                renderSavingsGoals();
+                document.getElementById('add-goal-btn').addEventListener('click', () => showGoalModal());
+            }
+            
+            function renderSpendingByCategoryChart() {
+                const ctx = document.getElementById('spending-by-category-chart').getContext('2d');
+                if(spendingChartInstance) spendingChartInstance.destroy();
+                
+                const selectedMonth = document.getElementById('analytics-month').value;
+                const spendingData = AppState.transactions
+                    .filter(t => t.type === 'debit' && dayjs(t.date).format('YYYY-MM') === selectedMonth)
+                    .reduce((acc, t) => { acc[t.category] = (acc[t.category] || 0) + t.amount; return acc; }, {});
+                
+                const isDarkMode = AppState.settings.theme === 'dark';
+
+                spendingChartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: Object.keys(spendingData),
+                        datasets: [{ label: 'Spending', data: Object.values(spendingData), backgroundColor: ['#FF6384', '#36A2EB', '#FFCE56', '#4BC0C0', '#9966FF', '#FF9F40'] }]
+                    },
+                    options: {
+                        indexAxis: 'y', responsive: true, plugins: { legend: { display: false } },
+                        scales: { x: { ticks: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } }, y: { ticks: { color: isDarkMode ? '#E5E7EB' : '#4B5563' } } }
+                    }
+                });
+            }
+            
+            function checkOverspending() {
+                const alertBox = document.getElementById('overspending-alert');
+                const limit = AppState.settings.spendingLimit;
+                if (!limit) { alertBox.classList.add('hidden'); return; }
+                
+                const currentMonthSpending = AppState.transactions
+                    .filter(t => t.type === 'debit' && dayjs(t.date).isSame(dayjs(), 'month'))
+                    .reduce((sum, t) => sum + t.amount, 0);
+
+                alertBox.classList.remove('hidden');
+                if (currentMonthSpending > limit) {
+                    alertBox.className = 'mt-4 p-4 rounded-lg bg-red-100 dark:bg-red-900 text-red-800 dark:text-red-200';
+                    alertBox.innerHTML = `<i class="fas fa-exclamation-triangle mr-2"></i>You've spent ${formatCurrency(currentMonthSpending)} this month, exceeding your limit of ${formatCurrency(limit)}.`;
+                } else {
+                    alertBox.className = 'mt-4 p-4 rounded-lg bg-green-100 dark:bg-green-900 text-green-800 dark:text-green-200';
+                    alertBox.innerHTML = `<i class="fas fa-check-circle mr-2"></i>You've spent ${formatCurrency(currentMonthSpending)} this month. Your limit is ${formatCurrency(limit)}.`;
+                }
+            }
+            
+            function renderSavingsGoals() {
+                const container = document.getElementById('savings-goals-container');
+                const noGoalsMsg = document.getElementById('no-goals-msg');
+                noGoalsMsg.classList.toggle('hidden', AppState.goals.length > 0);
+                container.innerHTML = AppState.goals.map(goal => {
+                    const progress = goal.targetAmount > 0 ? Math.min((goal.currentAmount / goal.targetAmount) * 100, 100) : 0;
+                    return `
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-center text-sm">
+                            <span class="font-semibold">${goal.name}</span>
+                            <div class="flex items-center">
+                                <span class="text-gray-600 dark:text-gray-300">${formatCurrency(goal.currentAmount)} / ${formatCurrency(goal.targetAmount)}</span>
+                                <button data-id="${goal.id}" class="edit-goal-btn text-blue-500 hover:text-blue-700 ml-3"><i class="fas fa-pencil-alt fa-xs"></i></button>
+                                <button data-id="${goal.id}" class="delete-goal-btn text-red-500 hover:text-red-700 ml-1"><i class="fas fa-trash-alt fa-xs"></i></button>
+                            </div>
+                        </div>
+                        <div class="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-4">
+                            <div class="bg-indigo-600 h-4 rounded-full text-white text-xs text-center leading-4" style="width: ${progress}%">${Math.round(progress)}%</div>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                container.querySelectorAll('.edit-goal-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const goal = AppState.goals.find(g => g.id === e.currentTarget.dataset.id);
+                    showGoalModal(goal);
+                }));
+                container.querySelectorAll('.delete-goal-btn').forEach(btn => btn.addEventListener('click', e => {
+                    const id = e.currentTarget.dataset.id;
+                    AppState.goals = AppState.goals.filter(g => g.id !== id);
+                    AppState.saveData();
+                    renderSavingsGoals();
+                    showToast('Goal deleted!', 'error');
+                }));
+            }
+            
+            function showGoalModal(goal = null) {
+                const isEditing = !!goal;
+                const content = document.createElement('form');
+                content.className = 'space-y-4';
+                content.innerHTML = `
+                    <div><label class="block text-sm font-medium mb-1">Goal Name</label><input type="text" id="goal-name" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? goal.name : ''}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Target Amount</label><input type="number" id="goal-target" step="0.01" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? goal.targetAmount : ''}" required></div>
+                    <div><label class="block text-sm font-medium mb-1">Current Amount</label><input type="number" id="goal-current" step="0.01" class="w-full p-2 border rounded-lg bg-gray-100 dark:bg-gray-700 dark:border-gray-600" value="${isEditing ? goal.currentAmount : '0'}" required></div>
+                    <div class="mt-6 flex justify-end"><button type="submit" class="bg-indigo-600 text-white px-6 py-2 rounded-lg font-semibold hover:bg-indigo-700">${isEditing ? 'Save Changes' : 'Add Goal'}</button></div>`;
+                
+                content.addEventListener('submit', e => {
+                    e.preventDefault();
+                    const newGoal = {
+                        id: isEditing ? goal.id : `goal-${Date.now()}`,
+                        name: document.getElementById('goal-name').value,
+                        targetAmount: parseFloat(document.getElementById('goal-target').value),
+                        currentAmount: parseFloat(document.getElementById('goal-current').value),
+                    };
+                    if (isEditing) {
+                        const index = AppState.goals.findIndex(g => g.id === goal.id);
+                        AppState.goals[index] = newGoal;
+                    } else {
+                        AppState.goals.push(newGoal);
+                    }
+                    AppState.saveData();
+                    closeModal();
+                    renderSavingsGoals();
+                    showToast(isEditing ? 'Goal updated!' : 'Goal added!');
+                });
+                openModal(isEditing ? 'Edit Savings Goal' : 'Add Savings Goal', content);
+            }
+
+            // Start the app
+            init();
+        });
+    </script>
+</body>
+</html>
+
+
